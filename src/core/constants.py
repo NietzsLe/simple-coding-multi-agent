@@ -88,8 +88,17 @@ class SessionType(str, Enum):
 
 
 # ============================================================================
-# Approval Decision Types
+# Approval Types and Decisions
 # ============================================================================
+
+class ApprovalType(str, Enum):
+    """Types of approval requests for human-in-the-loop workflows."""
+    
+    CODE_REVIEW = "code_review"             # Requires code review
+    SAFETY_CHECK = "safety_check"            # Security/safety review
+    EXECUTION_APPROVAL = "execution_approval"  # Approval before execution
+    CHANGE_APPROVAL = "change_approval"      # Approval for changes
+
 
 class ApprovalDecision(str, Enum):
     """Human decision for HITL approval gates."""

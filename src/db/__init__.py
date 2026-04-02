@@ -17,11 +17,11 @@ def get_database_url(test: bool = False) -> str:
     if test:
         return os.getenv(
             "TEST_DATABASE_URL",
-            "postgresql://postgres:postgres@localhost:5432/local_first_test_db"
+            "postgresql+psycopg://postgres:postgres@localhost:5432/local_first_test_db"
         )
     return os.getenv(
         "DATABASE_URL",
-        "postgresql://postgres:postgres@localhost:5432/local_first_db"
+        "postgresql+psycopg://postgres:postgres@localhost:5432/local_first_db"
     )
 
 

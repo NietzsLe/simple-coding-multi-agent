@@ -101,13 +101,23 @@ class SessionInfo(BaseModel):
 
 class SessionResponse(BaseModel):
     """API response for session info."""
-    
+
     session_id: str
     project_id: str
     session_type: str
     created_at: str
     last_activity_at: str
     message_count: int
+
+
+class ChatMessageResponse(BaseModel):
+    """API response for chat message."""
+
+    message_id: str
+    job_id: str
+    session_id: str
+    status: str
+    timestamp: str
 
 
 # ============================================================================
@@ -169,9 +179,21 @@ class JobStatusResponse(BaseModel):
     attempt_count: int
 
 
+class ApprovalResponse(BaseModel):
+    """API response for approval decision."""
+
+    approval_id: str
+    job_id: str
+    approval_type: str
+    decision: str
+    feedback: Optional[str] = None
+    modifications: Optional[Dict[str, Any]] = None
+    created_at: str
+
+
 class JobSummary(BaseModel):
     """Compact job summary for history list."""
-    
+
     job_id: str
     session_id: str
     state: str

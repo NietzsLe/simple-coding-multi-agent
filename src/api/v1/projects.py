@@ -13,14 +13,13 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, status, Depends
 
 from src.core import (
-    ProjectMetadata, ProjectResponse, RegisterProjectRequest, 
+    ProjectMetadata, ProjectResponse, RegisterProjectRequest,
     ErrorResponse
 )
-from src.api.dependencies import DbSession, ProjectId, CorrelationId, PaginationParams
-from src.services import (
-    ProjectRegistry, get_project_registry,
-    EventStore, get_event_store,
+from src.api.dependencies import (
+    get_db, validate_project_id, get_correlation_id, get_pagination_params
 )
+from src.services import ProjectRegistry, EventStore
 
 logger = logging.getLogger(__name__)
 
@@ -39,24 +38,22 @@ router = APIRouter()
 )
 async def register_project(
     request: RegisterProjectRequest,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> ProjectResponse:
     """
     Register a new local project.
-    
+
     Delegates to ProjectRegistry service for validation and creation.
-    
+
     Args:
         request: Project registration request with metadata
         db: Database session
         correlation_id: Request trace ID
-        project_registry: ProjectRegistry service
-    
+
     Returns:
         Created project metadata
-    
+
     Raises:
         409: If project path already registered
         400: If path doesn't exist or is invalid
@@ -65,8 +62,12 @@ async def register_project(
         f"[{correlation_id}] Registering project: {request.project_name} "
         f"at {request.local_root_path}"
     )
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+
         # Delegate to ProjectRegistry service
         project = await project_registry.register_project(
             project_name=request.project_name,
@@ -133,30 +134,32 @@ async def register_project(
     response_model=list[ProjectResponse],
 )
 async def list_projects(
-    db: DbSession,
-    pagination: PaginationParams,
-    correlation_id: CorrelationId,
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
+    pagination: tuple = Depends(get_pagination_params),
 ) -> list[ProjectResponse]:
     """
     List all registered projects.
-    
+
     Delegates to ProjectRegistry service.
-    
+
     Args:
         db: Database session
         pagination: Skip and limit parameters
         correlation_id: Request trace ID
-        project_registry: ProjectRegistry service
-    
+
     Returns:
         List of active projects
     """
     skip, limit = pagination
-    
+
     logger.info(f"[{correlation_id}] Listing projects (skip={skip}, limit={limit})")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+
         projects = await project_registry.list_projects(skip=skip, limit=limit, correlation_id=correlation_id)
         
         return [
@@ -194,34 +197,36 @@ async def list_projects(
     responses={404: {"model": ErrorResponse, "description": "Project not found"}},
 )
 async def get_project(
-    project_id: ProjectId,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    project_id: str = Depends(validate_project_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> ProjectResponse:
     """
     Get details for a specific project.
-    
+
     Delegates to ProjectRegistry service.
-    
+
     Args:
         project_id: Project ID to retrieve
         db: Database session
         correlation_id: Request trace ID
-        project_registry: ProjectRegistry service
-    
+
     Returns:
         Project metadata
-    
+
     Raises:
         404: If project not found
     """
     logger.info(f"[{correlation_id}] Getting project: {project_id}")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+
         # Extract UUID from prefixed ID
         uuid_str = project_id.split("_")[1]
-        
+
         project = await project_registry.get_project(UUID(uuid_str), correlation_id)
         
         if not project:
@@ -265,32 +270,34 @@ async def get_project(
     responses={404: {"model": ErrorResponse, "description": "Project not found"}},
 )
 async def delete_project(
-    project_id: ProjectId,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    project_id: str = Depends(validate_project_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> None:
     """
     Soft-delete a project.
-    
+
     Delegates to ProjectRegistry service.
     Project data is retained for audit trail; queries filter by deleted_at.
-    
+
     Args:
         project_id: Project ID to delete
         db: Database session
         correlation_id: Request trace ID
-        project_registry: ProjectRegistry service
-    
+
     Raises:
         404: If project not found
     """
     logger.info(f"[{correlation_id}] Deleting project: {project_id}")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+
         # Extract UUID from prefixed ID
         uuid_str = project_id.split("_")[1]
-        
+
         deleted = await project_registry.delete_project(UUID(uuid_str), correlation_id)
         
         if not deleted:

@@ -27,7 +27,7 @@ class EventStore:
     Events are append-only (never deleted, soft-delete only for compliance).
     """
     
-    def __init__(self, db: Session):
+    def __init__(self, db):
         """
         Initialize EventStore with database session.
         
@@ -178,7 +178,7 @@ class EventStore:
         return state
 
 
-def get_event_store(db: Session) -> EventStore:
+def get_event_store(db):
     """
     Dependency injection factory for EventStore.
     

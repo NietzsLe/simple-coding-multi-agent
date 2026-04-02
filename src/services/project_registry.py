@@ -32,7 +32,7 @@ class ProjectRegistry:
     - Ensure uniqueness (one project per path)
     """
     
-    def __init__(self, db: Session, event_store: EventStore):
+    def __init__(self, db, event_store: EventStore):
         """
         Initialize ProjectRegistry.
         
@@ -351,9 +351,9 @@ class ProjectRegistry:
 
 
 def get_project_registry(
-    db: Session,
+    db,
     event_store: EventStore,
-) -> ProjectRegistry:
+) :
     """
     Dependency injection factory for ProjectRegistry.
     

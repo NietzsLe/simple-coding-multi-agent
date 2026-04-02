@@ -13,12 +13,11 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from src.core import (
     SessionResponse, SessionInfo, ErrorResponse
 )
-from src.api.dependencies import DbSession, ProjectId, SessionId, CorrelationId, PaginationParams
-from src.services import (
-    SessionCoordinator, get_session_coordinator,
-    ProjectRegistry, get_project_registry,
-    EventStore, get_event_store,
+from src.api.dependencies import (
+    get_db, validate_project_id, validate_session_id,
+    get_correlation_id, get_pagination_params
 )
+from src.services import SessionCoordinator, ProjectRegistry, EventStore
 
 logger = logging.getLogger(__name__)
 
@@ -34,40 +33,41 @@ router = APIRouter()
     response_model=list[SessionResponse],
 )
 async def list_project_sessions(
-    project_id: ProjectId,
-    db: DbSession,
-    pagination: PaginationParams,
-    correlation_id: CorrelationId,
-    session_coordinator: SessionCoordinator = Depends(get_session_coordinator),
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    project_id: str = Depends(validate_project_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
+    pagination: tuple = Depends(get_pagination_params),
 ) -> list[SessionResponse]:
     """
     List all sessions for a project.
-    
+
     Delegates to SessionCoordinator and ProjectRegistry services.
-    
+
     Args:
         project_id: Project ID to filter sessions
         db: Database session
         pagination: Skip and limit parameters
         correlation_id: Request trace ID
-        session_coordinator: SessionCoordinator service
-        project_registry: ProjectRegistry service
-    
+
     Returns:
         List of sessions with basic info (transcript not included for brevity in lists)
-    
+
     Raises:
         404: If project not found
     """
     skip, limit = pagination
-    
+
     logger.info(
         f"[{correlation_id}] Listing sessions for project {project_id} "
         f"(skip={skip}, limit={limit})"
     )
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+        session_coordinator = SessionCoordinator(db, event_store, project_registry)
+
         # Verify project exists
         uuid_str = project_id.split("_")[1]
         project = await project_registry.get_project(UUID(uuid_str), correlation_id)
@@ -119,34 +119,37 @@ async def list_project_sessions(
     responses={404: {"model": ErrorResponse, "description": "Session not found"}},
 )
 async def get_session(
-    session_id: SessionId,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    session_coordinator: SessionCoordinator = Depends(get_session_coordinator),
+    session_id: str = Depends(validate_session_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> SessionResponse:
     """
     Get session details with full transcript.
-    
+
     Delegates to SessionCoordinator service.
-    
+
     Args:
         session_id: Session ID to retrieve
         db: Database session
         correlation_id: Request trace ID
-        session_coordinator: SessionCoordinator service
-    
+
     Returns:
         Session metadata including full transcript
-    
+
     Raises:
         404: If session not found
     """
     logger.info(f"[{correlation_id}] Getting session: {session_id}")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+        session_coordinator = SessionCoordinator(db, event_store, project_registry)
+
         # Extract UUID from prefixed ID
         uuid_str = session_id.split("_")[1]
-        
+
         session = await session_coordinator.get_session(UUID(uuid_str), correlation_id)
         
         if not session:

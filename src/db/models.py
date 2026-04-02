@@ -9,8 +9,9 @@ from datetime import datetime
 from uuid import UUID
 from sqlalchemy import (
     Column, String, Text, DateTime, UUID as SQLUUID, ForeignKey, 
-    Index, Table, Integer, Boolean, JSONB, Enum, func
+    Index, Table, Integer, Boolean, Enum, func
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 import enum

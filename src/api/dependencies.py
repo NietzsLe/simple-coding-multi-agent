@@ -9,7 +9,6 @@ from typing import Annotated, Optional
 from pathlib import Path
 
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy.orm import Session
 
 from src.db import get_db_session
 from src.core.utils import validate_id_prefix, ID_PREFIX_PROJECT, ID_PREFIX_SESSION, ID_PREFIX_JOB
@@ -21,7 +20,7 @@ logger = logging.getLogger(__name__)
 # Database Session Dependency
 # ============================================================================
 
-def get_db() -> Session:
+def get_db():
     """
     Get a database session for use in endpoints.
     
@@ -39,10 +38,6 @@ def get_db() -> Session:
         raise
     finally:
         session.close()
-
-
-# Type alias for convenience
-DbSession = Annotated[Session, Depends(get_db)]
 
 
 # ============================================================================
@@ -236,38 +231,7 @@ PaginationParams = Annotated[tuple[int, int], Depends(get_pagination_params)]
 
 
 # ============================================================================
-# Service Layer Dependencies
+# Service Layer Dependencies (Deprecated)
 # ============================================================================
-
-def get_event_store(db: DbSession):
-    """Get EventStore service instance."""
-    from src.services import EventStore
-    return EventStore(db)
-
-
-def get_project_registry(
-    db: DbSession,
-    event_store=Depends(get_event_store),
-):
-    """Get ProjectRegistry service instance."""
-    from src.services import ProjectRegistry
-    return ProjectRegistry(db, event_store)
-
-
-def get_session_coordinator(
-    db: DbSession,
-    event_store=Depends(get_event_store),
-    project_registry=Depends(get_project_registry),
-):
-    """Get SessionCoordinator service instance."""
-    from src.services import SessionCoordinator
-    return SessionCoordinator(db, event_store, project_registry)
-
-
-def get_job_coordinator(
-    db: DbSession,
-    event_store=Depends(get_event_store),
-):
-    """Get JobCoordinator service instance."""
-    from src.services import JobCoordinator
-    return JobCoordinator(db, event_store)
+# Services are now instantiated directly in endpoint functions
+# to avoid FastAPI type analysis issues with non-Pydantic types

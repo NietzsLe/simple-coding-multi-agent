@@ -31,7 +31,7 @@ class JobCoordinator:
     - Replay job history from events
     """
     
-    def __init__(self, db: Session, event_store: EventStore):
+    def __init__(self, db, event_store: EventStore):
         """
         Initialize JobCoordinator.
         
@@ -491,9 +491,9 @@ class JobCoordinator:
 
 
 def get_job_coordinator(
-    db: Session,
+    db,
     event_store: EventStore,
-) -> JobCoordinator:
+) :
     """
     Dependency injection factory for JobCoordinator.
     

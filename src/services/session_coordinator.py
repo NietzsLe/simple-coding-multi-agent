@@ -34,7 +34,7 @@ class SessionCoordinator:
     
     def __init__(
         self,
-        db: Session,
+        db,
         event_store: EventStore,
         project_registry: ProjectRegistry,
     ):
@@ -311,10 +311,10 @@ class SessionCoordinator:
 
 
 def get_session_coordinator(
-    db: Session,
+    db,
     event_store: EventStore,
     project_registry: ProjectRegistry,
-) -> SessionCoordinator:
+) :
     """
     Dependency injection factory for SessionCoordinator.
     

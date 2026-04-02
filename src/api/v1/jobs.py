@@ -19,14 +19,10 @@ from src.core import (
     SubmitDecisionRequest, ApprovalResponse, ErrorResponse,
 )
 from src.api.dependencies import (
-    DbSession, SessionId, JobId, ProjectId, CorrelationId, PaginationParams
+    get_db, validate_session_id, validate_job_id, validate_project_id,
+    get_correlation_id, get_pagination_params
 )
-from src.services import (
-    JobCoordinator, get_job_coordinator,
-    SessionCoordinator, get_session_coordinator,
-    EventStore, get_event_store,
-    ProjectRegistry, get_project_registry,
-)
+from src.services import JobCoordinator, SessionCoordinator, EventStore, ProjectRegistry
 
 logger = logging.getLogger(__name__)
 
@@ -44,37 +40,39 @@ router = APIRouter()
     responses={404: {"model": ErrorResponse, "description": "Session not found"}},
 )
 async def send_chat_message(
-    session_id: SessionId,
     request: ChatMessageRequest,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    job_coordinator: JobCoordinator = Depends(get_job_coordinator),
-    session_coordinator: SessionCoordinator = Depends(get_session_coordinator),
+    session_id: str = Depends(validate_session_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> ChatMessageResponse:
     """
     Send chat message to a session.
-    
+
     Delegates to JobCoordinator and SessionCoordinator services.
     Creates a Job with queued state and ChatTaskRequested trigger.
     Appends message to session transcript.
-    
+
     Args:
         session_id: Session to send message to
         request: Chat message with optional context
         db: Database session
         correlation_id: Request trace ID
-        job_coordinator: JobCoordinator service
-        session_coordinator: SessionCoordinator service
-    
+
     Returns:
         Chat response with job ID for polling status
-    
+
     Raises:
         404: If session not found
     """
     logger.info(f"[{correlation_id}] Chat message received in session {session_id}")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+        session_coordinator = SessionCoordinator(db, event_store, project_registry)
+        job_coordinator = JobCoordinator(db, event_store)
+
         # Get session
         uuid_str = session_id.split("_")[1]
         session = await session_coordinator.get_session(UUID(uuid_str), correlation_id)
@@ -144,36 +142,36 @@ async def send_chat_message(
     responses={404: {"model": ErrorResponse, "description": "Job not found"}},
 )
 async def get_job_status(
-    job_id: JobId,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    job_coordinator: JobCoordinator = Depends(get_job_coordinator),
-    event_store: EventStore = Depends(get_event_store),
+    job_id: str = Depends(validate_job_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> JobStatusResponse:
     """
     Get status of a job.
-    
+
     Delegates to JobCoordinator and EventStore services.
-    
+
     Args:
         job_id: Job ID to query
         db: Database session
         correlation_id: Request trace ID
-        job_coordinator: JobCoordinator service
-        event_store: EventStore service
-    
+
     Returns:
         Job metadata with current state
-    
+
     Raises:
         404: If job not found
     """
     logger.info(f"[{correlation_id}] Getting job status: {job_id}")
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        job_coordinator = JobCoordinator(db, event_store)
+
         # Extract UUID from prefixed ID
         uuid_str = job_id.split("_")[1]
-        
+
         job = await job_coordinator.get_job(UUID(uuid_str), correlation_id)
         
         if not job:
@@ -219,40 +217,41 @@ async def get_job_status(
     response_model=list[JobSummary],
 )
 async def list_project_jobs(
-    project_id: ProjectId,
-    db: DbSession,
-    pagination: PaginationParams,
-    correlation_id: CorrelationId,
-    job_coordinator: JobCoordinator = Depends(get_job_coordinator),
-    project_registry: ProjectRegistry = Depends(get_project_registry),
+    project_id: str = Depends(validate_project_id),
+    db = Depends(get_db),
+    pagination: tuple = Depends(get_pagination_params),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> list[JobSummary]:
     """
     List jobs for a project with pagination.
-    
+
     Delegates to JobCoordinator and ProjectRegistry services.
-    
+
     Args:
         project_id: Project ID to filter jobs
         db: Database session
         pagination: Skip and limit parameters
         correlation_id: Request trace ID
-        job_coordinator: JobCoordinator service
-        project_registry: ProjectRegistry service
-    
+
     Returns:
         List of job summaries ordered by creation (newest first)
-    
+
     Raises:
         404: If project not found
     """
     skip, limit = pagination
-    
+
     logger.info(
         f"[{correlation_id}] Listing jobs for project {project_id} "
         f"(skip={skip}, limit={limit})"
     )
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        project_registry = ProjectRegistry(db, event_store)
+        job_coordinator = JobCoordinator(db, event_store)
+
         # Verify project exists
         uuid_str = project_id.split("_")[1]
         project = await project_registry.get_project(UUID(uuid_str), correlation_id)
@@ -303,39 +302,41 @@ async def list_project_jobs(
     responses={404: {"model": ErrorResponse, "description": "Job not found"}},
 )
 async def submit_job_decision(
-    job_id: JobId,
     request: SubmitDecisionRequest,
-    db: DbSession,
-    correlation_id: CorrelationId,
-    job_coordinator: JobCoordinator = Depends(get_job_coordinator),
+    job_id: str = Depends(validate_job_id),
+    db = Depends(get_db),
+    correlation_id: str = Depends(get_correlation_id),
 ) -> ApprovalResponse:
     """
     Submit human decision (approve/reject/cancel) for a job.
-    
+
     Delegates to JobCoordinator service.
     Creates Approval record and HumanDecisionSubmitted event.
-    
+
     Args:
         job_id: Job to decide on
         request: Decision details (decision, feedback, modifications)
         db: Database session
         correlation_id: Request trace ID
-        job_coordinator: JobCoordinator service
-    
+
     Returns:
         Approval record with decision
-    
+
     Raises:
         404: If job not found
     """
     logger.info(
         f"[{correlation_id}] Decision submitted for job {job_id}: {request.decision}"
     )
-    
+
     try:
+        # Create services
+        event_store = EventStore(db)
+        job_coordinator = JobCoordinator(db, event_store)
+
         # Extract UUID from prefixed ID
         uuid_str = job_id.split("_")[1]
-        
+
         # Submit decision via JobCoordinator (handles approval creation and state transition)
         approval = await job_coordinator.submit_approval_decision(
             job_id=UUID(uuid_str),
