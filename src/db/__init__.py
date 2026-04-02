@@ -80,10 +80,14 @@ SessionLocal = None
 def init_db(test: bool = False, echo: bool = False):
     """Initialize database engine and session factory."""
     global db_engine, SessionLocal
-    
+
     db_engine = create_db_engine(test=test, echo=echo)
     SessionLocal = get_session_factory(engine=db_engine, test=test)
-    
+
+    # Create all tables if they don't exist
+    from src.db.models import Base
+    Base.metadata.create_all(bind=db_engine)
+
     return db_engine, SessionLocal
 
 
