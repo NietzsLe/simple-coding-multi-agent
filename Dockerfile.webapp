@@ -1,0 +1,25 @@
+FROM node:20-alpine
+
+WORKDIR /app
+
+# Copy package files
+COPY web-app/package*.json ./
+
+# Install dependencies
+RUN npm ci
+
+# Copy application code
+COPY web-app ./
+
+# Build for production
+RUN npm run build
+
+# Expose port
+EXPOSE 3000
+
+# Health check endpoint
+HEALTHCHECK --interval=10s --timeout=5s --retries=3 \
+    CMD wget --quiet --tries=1 --spider http://localhost:3000/health || exit 1
+
+# Start development server (can be replaced with 'serve' for production)
+CMD ["npm", "start"]
